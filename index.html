@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relógio Musical - Estrutura Fixa</title>
+    <style>
+        :root {
+            --primary: #2980b9;
+            --danger: #e74c3c;
+            --dark: #2c3e50;
+            --bg: #f4f7f6;
+            --fret-wood: linear-gradient(90deg, #a0522d, #8b4513, #a0522d);
+            --fret-wire: #bdc3c7;
+            --panel-bg: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .header { text-align: center; margin-bottom: 20px; }
+        h1 { color: var(--dark); margin-bottom: 5px; }
+        .credits { font-size: 14px; font-weight: bold; color: var(--primary); background: #e8f4f8; padding: 5px 15px; border-radius: 20px; display: inline-block; }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 20px;
+            width: 100%;
+            max-width: 1400px;
+        }
+        .panel {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        .controls { display: flex; flex-wrap: wrap; gap: 15px; align-items: center; justify-content: center; margin-bottom: 20px; width: 100%; max-width: 1400px; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .control-group { display: flex; flex-direction: column; gap: 5px; }
+        label { font-weight: bold; font-size: 13px; color: var(--dark); }
+        select, button, input {
+            font-size: 14px; padding: 8px 12px; border: 2px solid var(--primary);
+            border-radius: 6px; background-color: white; cursor: pointer;
+            font-weight: bold; color: var(--primary); outline: none; transition: 0.2s;
+        }
+        button:hover { background: var(--primary); color: white; }
+        .checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; color: var(--danger); }
+        
+        /* Relógio e SVG */
+        .clock-container { display: flex; justify-content: center; overflow: visible; }
+        svg { max-width: 100%; height: auto; }
+        .note-text { font-size: 26px; font-weight: bold; text-anchor: middle; dominant-baseline: middle; fill: var(--primary); cursor: pointer; transition: fill 0.2s; }
+        .note-text:hover { fill: var(--danger); font-size: 30px; }
+        .degree-text { font-size: 22px; fill: var(--danger); font-weight: bold; text-anchor: middle; dominant-baseline: middle; font-family: 'Times New Roman', serif; }
+        .structural-text { font-size: 16px; font-weight: bold; text-anchor: middle; dominant-baseline: middle; fill: var(--dark); }
+        .clock-number { font-size: 14px; font-weight: bold; fill: #7f8c8d; text-anchor: middle; dominant-baseline: middle; }
+        .polygon { fill: rgba(231, 76, 60, 0.1); stroke: var(--danger); stroke-width: 2.5; stroke-linejoin: round; transition: all 0.3s; }
+        .grid-line { stroke: #dcdde1; stroke-width: 1.5; }
+        
+        /* Braço do Violão */
+        .fretboard-wrapper { overflow-x: auto; width: 100%; border-radius: 8px; }
+        .fretboard { display: flex; flex-direction: column; background: #1a1a1a; padding: 10px 10px 25px 10px; border-radius: 8px; min-width: 800px; user-select: none; }
+        .string { display: flex; height: 32px; position: relative; align-items: center; border-bottom: 2px solid #333; }
+        .string::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: linear-gradient(to bottom, #eee, #999); z-index: 1; box-shadow: 0 1px 2px rgba(0,0,0,0.5); pointer-events: none;}
+        .fret { flex: 1; min-width: 45px; display: flex; justify-content: center; align-items: center; position: relative; border-right: 3px solid var(--fret-wire); background: var(--fret-wood); z-index: 2; cursor: pointer; transition: filter 0.1s; }
+        .fret:active { filter: brightness(0.8); }
+        .fret-0 { background: #dcdde1; border-right: 5px solid #2c3e50; font-weight: bold; }
+        .note-marker { background: white; color: var(--dark); border-radius: 50%; width: 24px; height: 24px; display: flex; justify-content: center; align-items: center; font-size: 12px; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.5); z-index: 3; transition: 0.1s; border: 2px solid var(--dark); pointer-events: none; }
+        .note-marker.in-scale { background: #ffeaa7; border-color: #d35400; color: #d35400; }
+        .note-marker.root-note { background: var(--danger); border-color: #c0392b; color: white; }
+        
+        /* Classe para Acordes Formados no Braço */
+        .note-marker.selected-chord {
+            background: #27ae60 !important;
+            color: white !important;
+            border-color: #1e8449 !important;
+            box-shadow: 0 0 12px #2ecc71 !important;
+            transform: scale(1.2);
+            z-index: 10;
+        }
+
+        .fret-number-row { display: flex; padding-left: 10px; margin-top: -20px; position: relative; z-index: 4; pointer-events: none; }
+        .fret-num { flex: 1; min-width: 45px; text-align: center; color: #fff; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 2px black;}
+        
+        /* Painel Analisador de Acordes Modernizado */
+        .chord-analyzer-panel { background: #fdfdfd; border: 2px dashed #bdc3c7; border-radius: 8px; padding: 20px; margin-top: 15px; text-align: center; display: flex; flex-direction: column; gap: 15px; }
+        .analyzer-content { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 30px; }
+        .chord-analyzer-result { font-size: 32px; font-weight: bold; color: var(--primary); margin: 5px 0; }
+        .chord-analyzer-notes { font-size: 16px; color: #7f8c8d; font-weight: bold; margin-bottom: 10px; }
+        .diagram-container { min-width: 150px; display: flex; justify-content: center; }
+        
+        /* Cifras e Dados Dinâmicos */
+        .grid-data { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 10px; margin-top: 10px; }
+        .data-box { background: #ecf0f1; padding: 10px; border-radius: 5px; text-align: center; font-weight: bold; color: var(--dark); border: 1px solid #bdc3c7; }
+        .data-box small { display: block; font-size: 11px; color: var(--danger); margin-bottom: 3px; }
+        
+        /* Afinador */
+        .tuner-display { text-align: center; margin-top: 20px; }
+        .tuner-note { font-size: 48px; font-weight: bold; color: var(--dark); }
+        .tuner-meter { width: 100%; height: 25px; background: #ecf0f1; border-radius: 12px; margin-top: 10px; position: relative; overflow: hidden; border: 1px solid #bdc3c7; }
+        .tuner-pointer { width: 4px; height: 100%; background: var(--danger); position: absolute; left: 50%; transform: translateX(-50%); transition: left 0.1s; box-shadow: 0 0 5px rgba(0,0,0,0.5); }
+        .tuner-center-mark { width: 2px; height: 100%; background: var(--dark); position: absolute; left: 50%; transform: translateX(-50%); }
+        .tuner-zone { position: absolute; height: 100%; width: 10%; left: 45%; background: rgba(39, 174, 96, 0.3); }
+
+        /* Piano */
+        .piano-wrapper { overflow-x: auto; padding: 10px 0; }
+        .piano { display: flex; position: relative; height: 120px; min-width: 600px; }
+        .key-white { flex: 1; min-width: 30px; background: white; border: 1px solid #333; border-radius: 0 0 5px 5px; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; font-weight: bold; color: #333; z-index: 1; box-shadow: inset 0 -3px 5px rgba(0,0,0,0.1); }
+        .key-white:active { background: #eee; }
+        .key-black { position: absolute; width: 20px; height: 75px; background: #222; border-radius: 0 0 3px 3px; cursor: pointer; z-index: 2; border: 1px solid #000; box-shadow: inset 0 -3px 5px rgba(255,255,255,0.2); transform: translateX(-50%); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; color: white; font-size: 10px; }
+        .key-black:active { background: #444; }
+
+        /* Metrônomo */
+        .metronome-ui { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        .bpm-display { font-size: 40px; font-weight: bold; color: var(--primary); }
+        .bpm-slider { width: 100%; cursor: pointer; }
+        .beat-indicators { display: flex; gap: 10px; }
+        .beat-dot { width: 15px; height: 15px; border-radius: 50%; background: #bdc3c7; transition: 0.1s; }
+        .beat-dot.active { background: var(--danger); transform: scale(1.2); }
+        .beat-dot.active-first { background: var(--primary); transform: scale(1.2); }
+
+        /* Elementos UI Extra */
+        details { background: #fdfdfd; border: 1px solid #e1e8ed; border-radius: 8px; margin-bottom: 15px; padding: 10px; }
+        summary { font-weight: bold; font-size: 16px; color: var(--dark); cursor: pointer; outline: none; padding: 5px; }
+        summary:hover { color: var(--primary); }
+        .theory-text { font-size: 14px; line-height: 1.6; color: #444; }
+        hr { border: none; border-top: 1px solid #eee; margin: 15px 0; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Relógio Musical & Suíte de Instrumentos</h1>
+        <div class="credits">Desenvolvido e Criado por: ODAIR AG</div>
+    </div>
+    
+    <div class="controls">
+        <div class="control-group">
+            <label for="rootNote">Nota Raiz (Tônica):</label>
+            <select id="rootNote"></select>
+        </div>
+        <div class="control-group">
+            <label for="scaleType">Escala/Estrutura:</label>
+            <select id="scaleType"></select>
+        </div>
+        <div class="control-group">
+            <label for="instrumentTuning">Afinação do Braço:</label>
+            <select id="instrumentTuning"></select>
+        </div>
+        <div class="control-group">
+            <label for="synthWave">Timbre (Som):</label>
+            <select id="synthWave">
+                <option value="triangle">Acústico (Triângulo)</option>
+                <option value="sine">Puro (Senoide)</option>
+                <option value="square">Retrô (Quadrada)</option>
+                <option value="sawtooth">Metálico (Dente de Serra)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="panel">
+            <h3 style="margin-top:0; color:#2c3e50; text-align: center;">Círculo Cromático (Clique para ouvir)</h3>
+            <div class="clock-container">
+                <svg id="musicalClock" width="400" height="400" viewBox="0 0 600 600"></svg>
+            </div>
+            
+            <hr>
+            <h3 style="color:#2c3e50;">Campo Harmônico Principal</h3>
+            <div id="chordDisplay" class="grid-data"></div>
+
+            <details>
+                <summary>Tríades e Tétrades</summary>
+                <div class="theory-text">
+                    <strong>Tríades (1-3-5):</strong><br>
+                    <div id="triadsDisplay" class="grid-data"></div>
+                    <br><strong>Tétrades (1-3-5-7):</strong><br>
+                    <div id="tetradsDisplay" class="grid-data"></div>
+                </div>
+            </details>
+
+            <details>
+                <summary>Relativas e Modulações</summary>
+                <div class="theory-text" id="relationsDisplay"></div>
+            </details>
+
+            <details>
+                <summary>Teoria Avançada</summary>
+                <div class="theory-text">
+                    <strong>Harmonia Negativa:</strong><br>
+                    <span style="font-size: 12px; color: #7f8c8d;">Reflexão em torno do eixo Tônica-Quinta (entre 3ª menor e maior).</span>
+                    <div id="negativeHarmonyDisplay" class="grid-data"></div>
+                    <br><strong>Cube Dance (Transformações Neo-Riemannianas):</strong><br>
+                    <span style="font-size: 12px; color: #7f8c8d;">A partir da Tônica Maior/Menor selecionada.</span>
+                    <ul id="cubeDanceDisplay"></ul>
+                </div>
+            </details>
+        </div>
+
+        <div class="panel">
+            <h3 style="margin-top:0; color:#2c3e50;">Braço do Instrumento Interativo</h3>
+            <label class="checkbox-label" style="margin-bottom: 10px;">
+                <input type="checkbox" id="toggleScaleNotes" checked> 
+                Destacar apenas notas da Escala/Tônica
+            </label>
+            <div class="fretboard-wrapper">
+                <div id="fretboard" class="fretboard"></div>
+            </div>
+
+            <!-- ANALISADOR DE ACORDES ATUALIZADO COM DIAGRAMA ("BRACINHO") -->
+            <div class="chord-analyzer-panel">
+                <div style="font-size: 12px; color: #7f8c8d; text-transform: uppercase; font-weight: bold;">Analisador de Acordes em Tempo Real</div>
+                <div class="analyzer-content">
+                    <div style="flex: 1; text-align: center;">
+                        <div id="analyzerResult" class="chord-analyzer-result">Nenhum acorde</div>
+                        <div id="analyzerNotes" class="chord-analyzer-notes">Notas: --</div>
+                        <button onclick="clearChord()">Limpar Braço</button>
+                    </div>
+                    <div id="chordDiagramContainer" class="diagram-container">
+                        <!-- O bracinho em SVG entra aqui automaticamente -->
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+            <h3 style="color:#2c3e50;">Piano Digital</h3>
+            <div class="piano-wrapper">
+                <div id="pianoContainer" class="piano"></div>
+            </div>
+
+            <hr>
+            <details>
+                <summary>Dicionário de Acordes</summary>
+                <div class="control-group" style="flex-direction: row; margin-bottom: 15px;">
+                    <select id="dictRoot"></select>
+                    <select id="dictType">
+                        <option value="M">Maior</option>
+                        <option value="m">Menor</option>
+                        <option value="7">Com 7ª Menor</option>
+                        <option value="M7">Com 7ª Maior (Maj7)</option>
+                        <option value="m7">Menor com 7ª</option>
+                        <option value="dim">Diminuto</option>
+                        <option value="aug">Aumentado</option>
+                    </select>
+                </div>
+                <div id="chordDictVisual" style="text-align: center; font-size: 24px; font-weight: bold; color: var(--primary);"></div>
+                <div id="chordDictNotes" style="text-align: center; margin-top: 10px; color: #555;"></div>
+            </details>
+
+            <hr>
+            <details open>
+                <summary>Afinador Profissional Integrado</summary>
+                <div style="text-align: center; padding: 10px;">
+                    <div class="control-group" style="flex-direction: row; justify-content: center; margin-bottom: 10px;">
+                        <label>Frequência Base (A4):</label>
+                        <input type="number" id="tunerA4" value="440" style="width: 70px;"> Hz
+                    </div>
+                    <button id="btnTuner" onclick="toggleTuner()">Ativar Microfone / Afinador</button>
+                </div>
+                <div class="tuner-display">
+                    <div id="tunerNote" class="tuner-note">--</div>
+                    <div id="tunerFreq" style="font-size: 14px; color: #7f8c8d; margin-bottom: 5px;">0.0 Hz</div>
+                    <div class="tuner-meter">
+                        <div class="tuner-zone"></div>
+                        <div class="tuner-center-mark"></div>
+                        <div id="tunerPointer" class="tuner-pointer" style="left: 50%;"></div>
+                    </div>
+                    <p id="tunerHint" style="font-size: 12px; color: #7f8c8d;">Afinador inativo. Clique no botão acima.</p>
+                </div>
+            </details>
+
+            <hr>
+            <details>
+                <summary>Metrônomo</summary>
+                <div class="metronome-ui">
+                    <div class="bpm-display"><span id="bpmValue">120</span> BPM</div>
+                    <input type="range" id="bpmSlider" class="bpm-slider" min="40" max="240" value="120">
+                    <div class="control-group" style="flex-direction: row;">
+                        <select id="metroBeats">
+                            <option value="2">2/4</option>
+                            <option value="3">3/4</option>
+                            <option value="4" selected>4/4</option>
+                            <option value="6">6/8</option>
+                        </select>
+                        <select id="metroSound">
+                            <option value="click">Click Padrão</option>
+                            <option value="drum">Bateria Simples</option>
+                        </select>
+                    </div>
+                    <div id="beatIndicators" class="beat-indicators"></div>
+                    <button id="btnMetronome" onclick="toggleMetronome()">Iniciar Metrônomo</button>
+                </div>
+            </details>
+
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. DADOS MUSICAIS CORE
+        // ==========================================
+        const chromaticScale = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const flatScale = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+        
+        let A4_FREQ = 440;
+        let getFreq = (noteIndex, octave) => A4_FREQ * Math.pow(2, octave - 4 + (noteIndex - 9) / 12);
+
+        const scalesDB = {
+            major: { name: "Maior (Jônica)", intervals: [0, 2, 4, 5, 7, 9, 11], degrees: ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'viiº'], types: ['M', 'm', 'm', 'M', 'M', 'm', 'dim'] },
+            minor: { name: "Menor Natural (Eólia)", intervals: [0, 2, 3, 5, 7, 8, 10], degrees: ['i', 'iiº', 'III', 'iv', 'v', 'VI', 'VII'], types: ['m', 'dim', 'M', 'm', 'm', 'M', 'M'] },
+            harmonic_minor: { name: "Menor Harmônica", intervals: [0, 2, 3, 5, 7, 8, 11], degrees: ['i', 'iiº', 'III+', 'iv', 'V', 'VI', 'viiº'], types: ['m', 'dim', 'aug', 'm', 'M', 'M', 'dim'] },
+            melodic_minor: { name: "Menor Melódica", intervals: [0, 2, 3, 5, 7, 9, 11], degrees: ['i', 'ii', 'III+', 'IV', 'V', 'viº', 'viiº'], types: ['m', 'm', 'aug', 'M', 'M', 'dim', 'dim'] },
+            dorian: { name: "Dórica", intervals: [0, 2, 3, 5, 7, 9, 10], degrees: ['i', 'ii', 'III', 'IV', 'v', 'viº', 'VII'], types: ['m', 'm', 'M', 'M', 'm', 'dim', 'M'] },
+            phrygian: { name: "Frígia", intervals: [0, 1, 3, 5, 7, 8, 10], degrees: ['i', 'II', 'III', 'iv', 'vº', 'VI', 'vii'], types: ['m', 'M', 'M', 'm', 'dim', 'M', 'm'] },
+            lydian: { name: "Lídia", intervals: [0, 2, 4, 6, 7, 9, 11], degrees: ['I', 'II', 'iii', 'ivº', 'V', 'vi', 'vii'], types: ['M', 'M', 'm', 'dim', 'M', 'm', 'm'] },
+            mixolydian: { name: "Mixolídia", intervals: [0, 2, 4, 5, 7, 9, 10], degrees: ['I', 'ii', 'iiiº', 'IV', 'v', 'vi', 'VII'], types: ['M', 'm', 'dim', 'M', 'm', 'm', 'M'] },
+            locrian: { name: "Lócria", intervals: [0, 1, 3, 5, 6, 8, 10], degrees: ['iº', 'II', 'iii', 'iv', 'V', 'VI', 'vii'], types: ['dim', 'M', 'm', 'm', 'M', 'M', 'm'] },
+            pentatonic_major: { name: "Pentatônica Maior", intervals: [0, 2, 4, 7, 9], degrees: ['I', 'II', 'III', 'V', 'VI'], types: ['M', '-', 'M', 'M', '-'] },
+            pentatonic_minor: { name: "Pentatônica Menor", intervals: [0, 3, 5, 7, 10], degrees: ['I', 'III', 'IV', 'V', 'VII'], types: ['m', '-', 'M', 'm', '-'] },
+            blues: { name: "Escala Blues", intervals: [0, 3, 5, 6, 7, 10], degrees: ['I', 'bIII', 'IV', 'bV', 'V', 'bVII'], types: ['m', '-', '-', '-', '-', '-'] },
+            diminished: { name: "Diminuta (Dom)", intervals: [0, 1, 3, 4, 6, 7, 9, 10], degrees: ['1','b2','b3','3','#4','5','6','b7'], types: ['-','-','-','-','-','-','-','-'] },
+            whole_tone: { name: "Tons Inteiros", intervals: [0, 2, 4, 6, 8, 10], degrees: ['1','2','3','#4','#5','#6'], types: ['aug','-','-','-','-','-'] }
+        };
+
+        const tuningsDB = {
+            "Violão 6 Cordas (EADGBE)": [ {n:4, o:2}, {n:9, o:2}, {n:2, o:3}, {n:7, o:3}, {n:11, o:3}, {n:4, o:4} ],
+            "Guitar Drop D (DADGBE)": [ {n:2, o:2}, {n:9, o:2}, {n:2, o:3}, {n:7, o:3}, {n:11, o:3}, {n:4, o:4} ],
+            "Guitar Open D (DADF#AD)": [ {n:2, o:2}, {n:9, o:2}, {n:2, o:3}, {n:6, o:3}, {n:9, o:3}, {n:2, o:4} ],
+            "Guitar Open G (DGDGBD)": [ {n:2, o:2}, {n:7, o:2}, {n:2, o:3}, {n:7, o:3}, {n:11, o:3}, {n:2, o:4} ],
+            "Guitar Open A (EAEAC#E)": [ {n:4, o:2}, {n:9, o:2}, {n:4, o:3}, {n:9, o:3}, {n:1, o:4}, {n:4, o:4} ],
+            "Baixo 4 Cordas (EADG)": [ {n:4, o:1}, {n:9, o:1}, {n:2, o:2}, {n:7, o:2} ],
+            "Baixo 6 Cordas (BEADGC)": [ {n:11, o:0}, {n:4, o:1}, {n:9, o:1}, {n:2, o:2}, {n:7, o:2}, {n:0, o:3} ],
+            "Violino (GDAE)": [ {n:7, o:3}, {n:2, o:4}, {n:9, o:4}, {n:4, o:5} ],
+            "Violoncelo (CGDA)": [ {n:0, o:2}, {n:7, o:2}, {n:2, o:3}, {n:9, o:3} ],
+            "Viola 12 Cordas (EADGBE)": [ {n:4, o:3}, {n:4, o:2}, {n:9, o:3}, {n:9, o:2}, {n:2, o:4}, {n:2, o:3}, {n:7, o:4}, {n:7, o:3}, {n:11, o:3}, {n:11, o:3}, {n:4, o:4}, {n:4, o:4} ],
+            "Cavaquinho (DGBD)": [ {n:2, o:4}, {n:7, o:4}, {n:11, o:4}, {n:2, o:5} ],
+            "Ukulele Soprano (GCEA)": [ {n:7, o:4}, {n:0, o:4}, {n:4, o:4}, {n:9, o:4} ],
+            "Ukulele Concert (GCEA)": [ {n:7, o:3}, {n:0, o:4}, {n:4, o:4}, {n:9, o:4} ],
+            "Banjo 5 Cordas (GDGBD)": [ {n:7, o:4}, {n:2, o:3}, {n:7, o:3}, {n:11, o:3}, {n:2, o:4} ]
+        };
+
+        // ==========================================
+        // 2. INICIALIZAÇÃO DE UI & EVENTOS
+        // ==========================================
+        function initUI() {
+            const rootSelect = document.getElementById('rootNote');
+            const dictRoot = document.getElementById('dictRoot');
+            chromaticScale.forEach((note, index) => {
+                let opt = new Option(note + (flatScale[index] !== note ? ` / ${flatScale[index]}` : ''), index);
+                rootSelect.add(opt);
+                dictRoot.add(new Option(note, index));
+            });
+
+            const scaleSelect = document.getElementById('scaleType');
+            for (const [key, data] of Object.entries(scalesDB)) {
+                scaleSelect.add(new Option(data.name, key));
+            }
+
+            const tuningSelect = document.getElementById('instrumentTuning');
+            for (const key of Object.keys(tuningsDB)) {
+                tuningSelect.add(new Option(key, key));
+            }
+
+            ['rootNote', 'scaleType'].forEach(id => document.getElementById(id).addEventListener('change', updateAllTheory));
+            ['instrumentTuning', 'toggleScaleNotes', 'rootNote', 'scaleType'].forEach(id => document.getElementById(id).addEventListener('change', drawFretboard));
+            ['dictRoot', 'dictType'].forEach(id => document.getElementById(id).addEventListener('change', updateChordDict));
+
+            updateAllTheory();
+            drawFretboard();
+            drawPiano();
+            updateChordDict();
+        }
+
+        // ==========================================
+        // 3. MOTOR DE ÁUDIO SINTÉTICO
+        // ==========================================
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playFrequency(freq, type = 'triangle', duration = 1.5, vol = 0.5) {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.type = type;
+            osc.frequency.value = freq;
+            
+            osc.start();
+            gainNode.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playNoteByConfig(noteIndex, octave = 4) {
+            const wave = document.getElementById('synthWave').value;
+            playFrequency(getFreq(noteIndex, octave), wave);
+        }
+
+        // ==========================================
+        // 4. ATUALIZAÇÃO DA TEORIA
+        // ==========================================
+        function updateAllTheory() {
+            drawClock();
+            calcHarmonicField();
+            calcTriadsTetrads();
+            calcAdvancedTheory();
+        }
+
+        function drawClock() {
+            const svg = document.getElementById('musicalClock');
+            const cx = 300, cy = 300;
+            const rClockNum = 60, rPoly = 140, rDegree = 190, rNote = 250, rStructure = 285;
+            let svgContent = '';
+            const rootIndex = parseInt(document.getElementById('rootNote').value);
+            const scaleData = scalesDB[document.getElementById('scaleType').value];
+
+            for (let i = 0; i < 12; i++) {
+                const angle = (i * Math.PI / 6) - (Math.PI / 2);
+                svgContent += `<line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(angle)*270}" y2="${cy + Math.sin(angle)*270}" class="grid-line" />`;
+            }
+            svgContent += `<circle cx="${cx}" cy="${cy - rPoly}" r="6" fill="#e74c3c" />`;
+
+            let polygonPoints = [];
+            scaleData.intervals.forEach((interval) => {
+                const angle = (interval * Math.PI / 6) - (Math.PI / 2);
+                polygonPoints.push(`${cx + Math.cos(angle) * rPoly},${cy + Math.sin(angle) * rPoly}`);
+            });
+            svgContent += `<polygon points="${polygonPoints.join(' ')}" class="polygon" />`;
+
+            for (let i = 0; i < 12; i++) {
+                const angle = (i * Math.PI / 6) - (Math.PI / 2);
+                const currentNoteIndex = (rootIndex + i) % 12;
+                const currentNoteName = chromaticScale[currentNoteIndex];
+
+                svgContent += `<text x="${cx + Math.cos(angle)*rClockNum}" y="${cy + Math.sin(angle)*rClockNum}" class="clock-number">${i === 0 ? 12 : i}</text>`;
+
+                let isInScale = scaleData.intervals.includes(i);
+                
+                if (isInScale) {
+                    const degreeIndex = scaleData.intervals.indexOf(i);
+                    svgContent += `<text x="${cx + Math.cos(angle)*rDegree}" y="${cy + Math.sin(angle)*rDegree}" class="degree-text">${scaleData.degrees[degreeIndex]}</text>`;
+                }
+
+                const noteColor = isInScale ? 'var(--primary)' : '#bdc3c7';
+                svgContent += `<text x="${cx + Math.cos(angle)*rNote}" y="${cy + Math.sin(angle)*rNote}" class="note-text" fill="${noteColor}" onclick="playNoteByConfig(${currentNoteIndex})">${currentNoteName}</text>`;
+
+                if (isInScale) {
+                    const degreeIndex = scaleData.intervals.indexOf(i);
+                    const structType = scaleData.types[degreeIndex];
+                    if (structType && structType !== '-') {
+                        svgContent += `<text x="${cx + Math.cos(angle)*rStructure}" y="${cy + Math.sin(angle)*rStructure}" class="structural-text">${structType}</text>`;
+                    }
+                }
+            }
+            svgContent += `<circle cx="${cx}" cy="${cy}" r="8" fill="#2c3e50" />`;
+            svg.innerHTML = svgContent;
+        }
+
+        function calcHarmonicField() {
+            const chordDiv = document.getElementById('chordDisplay');
+            const rootIndex = parseInt(document.getElementById('rootNote').value);
+            const scaleData = scalesDB[document.getElementById('scaleType').value];
+            let html = '';
+
+            scaleData.intervals.forEach((interval, idx) => {
+                const note = chromaticScale[(rootIndex + interval) % 12];
+                const degree = scaleData.degrees[idx];
+                const type = scaleData.types[idx];
+                if(type === '-') return;
+
+                let suffix = '';
+                if(type === 'm') suffix = 'm';
+                if(type === 'dim') suffix = 'dim';
+                if(type === 'aug') suffix = 'aug';
+
+                html += `<div class="data-box"><small>${degree}</small>${note}${suffix}</div>`;
+            });
+            chordDiv.innerHTML = html || '<em>Sem acordes diatônicos padrão para esta escala.</em>';
+        }
+
+        function calcTriadsTetrads() {
+            const triDiv = document.getElementById('triadsDisplay');
+            const tetDiv = document.getElementById('tetradsDisplay');
+            const rootIndex = parseInt(document.getElementById('rootNote').value);
+            const scaleData = scalesDB[document.getElementById('scaleType').value];
+            
+            let htmlTri = '', htmlTet = '';
+
+            scaleData.intervals.forEach((interval, idx) => {
+                const baseNote = (rootIndex + interval) % 12;
+                const degree = scaleData.degrees[idx];
+                
+                const getNoteInScale = (step) => {
+                    let targetIdx = (idx + step) % scaleData.intervals.length;
+                    return chromaticScale[(rootIndex + scaleData.intervals[targetIdx]) % 12];
+                };
+
+                const n1 = chromaticScale[baseNote];
+                const n3 = getNoteInScale(2);
+                const n5 = getNoteInScale(4);
+                const n7 = getNoteInScale(6);
+
+                htmlTri += `<div class="data-box"><small>${degree}</small>${n1}-${n3}-${n5}</div>`;
+                htmlTet += `<div class="data-box"><small>${degree}</small>${n1}-${n3}-${n5}-${n7}</div>`;
+            });
+
+            triDiv.innerHTML = htmlTri || '-';
+            tetDiv.innerHTML = htmlTet || '-';
+        }
+
+        function calcAdvancedTheory() {
+            const rootIndex = parseInt(document.getElementById('rootNote').value);
+            const rootNote = chromaticScale[rootIndex];
+            const scaleType = document.getElementById('scaleType').value;
+            
+            let relHtml = `<strong>Tônica:</strong> ${rootNote}<br>`;
+            if (scaleType === 'major') {
+                relHtml += `<strong>Relativa Menor (vi):</strong> ${chromaticScale[(rootIndex + 9) % 12]}m<br>`;
+                relHtml += `<strong>Antirrelativa (iii):</strong> ${chromaticScale[(rootIndex + 4) % 12]}m<br>`;
+                relHtml += `<strong>Modulações Próximas:</strong> ${chromaticScale[(rootIndex + 5) % 12]} (IV), ${chromaticScale[(rootIndex + 7) % 12]} (V)<br>`;
+            } else if (scaleType === 'minor') {
+                relHtml += `<strong>Relativa Maior (bIII):</strong> ${chromaticScale[(rootIndex + 3) % 12]}<br>`;
+                relHtml += `<strong>Antirrelativa (VI):</strong> ${chromaticScale[(rootIndex + 8) % 12]}<br>`;
+            } else {
+                relHtml += `<em>Conceitos tradicionais de relativa aplicam-se melhor em escalas Maiores/Menores naturais.</em>`;
+            }
+            document.getElementById('relationsDisplay').innerHTML = relHtml;
+
+            let negHtml = '';
+            const scaleData = scalesDB[scaleType];
+            scaleData.intervals.forEach(interval => {
+                let noteIdx = (rootIndex + interval) % 12;
+                let reflectedIdx = (2 * rootIndex + 7 - noteIdx) % 12;
+                if (reflectedIdx < 0) reflectedIdx += 12;
+                
+                negHtml += `<div class="data-box"><small>${chromaticScale[noteIdx]}</small>&#8594; ${chromaticScale[reflectedIdx]}</div>`;
+            });
+            document.getElementById('negativeHarmonyDisplay').innerHTML = negHtml;
+
+            let cdHtml = '';
+            let pIdx, lIdx, rIdx;
+            if (scaleType === 'minor') {
+                pIdx = rootIndex;
+                lIdx = (rootIndex + 4) % 12;
+                rIdx = (rootIndex + 3) % 12;
+                cdHtml += `<li><strong>P (Paralela):</strong> ${rootNote} Maior</li>`;
+                cdHtml += `<li><strong>L (Leading-tone):</strong> ${chromaticScale[lIdx]} Maior</li>`;
+                cdHtml += `<li><strong>R (Relativa):</strong> ${chromaticScale[rIdx]} Maior</li>`;
+            } else {
+                pIdx = rootIndex;
+                lIdx = (rootIndex + 4) % 12;
+                rIdx = (rootIndex + 9) % 12;
+                cdHtml += `<li><strong>P (Paralela):</strong> ${rootNote} menor</li>`;
+                cdHtml += `<li><strong>L (Leading-tone):</strong> ${chromaticScale[lIdx]} menor</li>`;
+                cdHtml += `<li><strong>R (Relativa):</strong> ${chromaticScale[rIdx]} menor</li>`;
+            }
+            document.getElementById('cubeDanceDisplay').innerHTML = cdHtml;
+        }
+
+        // ==========================================
+        // 5. BRAÇO INTERATIVO & ANALISADOR DE ACORDES + DESENHO (BRACINHO)
+        // ==========================================
+        let activeChordNotes = []; // Armazena { s: cordaIdx, f: trasteIdx, n: notaIdx, o: oitava }
+
+        function drawFretboard() {
+            const fb = document.getElementById('fretboard');
+            const tuningName = document.getElementById('instrumentTuning').value;
+            const tuning = tuningsDB[tuningName].slice().reverse();
+            const rootIndex = parseInt(document.getElementById('rootNote').value);
+            const scaleData = scalesDB[document.getElementById('scaleType').value];
+            const scaleNotes = scaleData.intervals.map(i => (rootIndex + i) % 12);
+            const showOnlyScale = document.getElementById('toggleScaleNotes').checked;
+            
+            const numFrets = 15;
+            let html = '';
+
+            // Limpa acordes sempre que o braço for redesenhado
+            activeChordNotes = [];
+            document.getElementById('analyzerNotes').innerText = "Notas: --";
+            document.getElementById('analyzerResult').innerText = "Nenhum acorde";
+            document.getElementById('chordDiagramContainer').innerHTML = "";
+
+            tuning.forEach((stringObj, sIdx) => {
+                html += `<div class="string">`;
+                for (let f = 0; f <= numFrets; f++) {
+                    const currentNoteIndex = (stringObj.n + f) % 12;
+                    const currentOctave = stringObj.o + Math.floor((stringObj.n + f) / 12);
+                    const noteName = chromaticScale[currentNoteIndex];
+                    
+                    const inScale = scaleNotes.includes(currentNoteIndex);
+                    const isRoot = currentNoteIndex === rootIndex;
+                    
+                    let markerClass = "note-marker";
+                    if (isRoot) markerClass += " root-note";
+                    else if (inScale) markerClass += " in-scale";
+
+                    html += `<div class="fret ${f === 0 ? 'fret-0' : ''}" onclick="handleFretClick(${sIdx}, ${f}, ${currentNoteIndex}, ${currentOctave})">`;
+                    
+                    if (!showOnlyScale || inScale) {
+                        html += `<div id="marker-${sIdx}-${f}" class="${markerClass}">${noteName}</div>`;
+                    }
+                    html += `</div>`;
+                }
+                html += `</div>`;
+            });
+
+            html += `<div class="fret-number-row">`;
+            for (let f = 0; f <= numFrets; f++) {
+                html += `<div class="fret-num">${f}</div>`;
+            }
+            html += `</div>`;
+            fb.innerHTML = html;
+        }
+
+        function handleFretClick(sIdx, fIdx, noteIndex, octave) {
+            playNoteByConfig(noteIndex, octave);
+            
+            const existingIdx = activeChordNotes.findIndex(item => item.s === sIdx && item.f === fIdx);
+            
+            if (existingIdx > -1) {
+                activeChordNotes.splice(existingIdx, 1); 
+            } else {
+                activeChordNotes.push({ s: sIdx, f: fIdx, n: noteIndex, o: octave });
+            }
+            
+            updateFretboardVisuals();
+            analyzeChord();
+        }
+
+        function clearChord() {
+            activeChordNotes = [];
+            updateFretboardVisuals();
+            analyzeChord();
+        }
+
+        function updateFretboardVisuals() {
+            // Extremamente Leve: Atualiza apenas as classes dentro do container do braço
+            const fb = document.getElementById('fretboard');
+            fb.querySelectorAll('.selected-chord').forEach(el => el.classList.remove('selected-chord'));
+            
+            activeChordNotes.forEach(item => {
+                const el = document.getElementById(`marker-${item.s}-${item.f}`);
+                if (el) el.classList.add('selected-chord');
+            });
+        }
+
+        // Função para desenhar o diagrama em SVG
+        function drawChordDiagram(notes, tuningName) {
+            if(notes.length === 0) return '';
+            
+            const tuningStr = tuningsDB[tuningName]; 
+            const totalStrings = tuningStr.length;
+            
+            let minFret = Math.min(...notes.map(n => n.f));
+            let maxFret = Math.max(...notes.map(n => n.f));
+            
+            // Viewport dinâmico
+            let startFret = minFret > 3 ? minFret - 1 : 1;
+            if(startFret < 1) startFret = 1;
+            let numFrets = Math.max(4, maxFret - startFret + 1);
+            if (numFrets > 5) numFrets = 5; // Mantém um tamanho razoável visualmente
+            
+            const w = (totalStrings - 1) * 25 + 50;
+            const h = numFrets * 35 + 40;
+            
+            let svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background: white; border-radius: 8px; border: 1px solid #bdc3c7; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">`;
+            
+            // Desenha as Casas (Linhas Horizontais)
+            for(let i=0; i<=numFrets; i++) {
+                let y = 30 + i * 35;
+                let stroke = (i===0 && startFret===1) ? "5" : "1.5"; // Pestana (Nut) mais grossa
+                svg += `<line x1="25" y1="${y}" x2="${w-25}" y2="${y}" stroke="#2c3e50" stroke-width="${stroke}" />`;
+            }
+            
+            // Desenha as Cordas (Linhas Verticais)
+            for(let i=0; i<totalStrings; i++) {
+                let x = 25 + (totalStrings - 1 - i) * 25; 
+                svg += `<line x1="${x}" y1="30" x2="${x}" y2="${30 + numFrets*35}" stroke="#7f8c8d" stroke-width="2" />`;
+            }
+            
+            // Etiqueta indicadora da Casa (se não estiver na pestana)
+            if(startFret > 1) {
+                svg += `<text x="12" y="55" font-size="12" fill="#e74c3c" font-weight="bold">${startFret}ª</text>`;
+            }
+            
+            // Desenha as Bolinhas, X e O
+            for(let i=0; i<totalStrings; i++) {
+                let x = 25 + (totalStrings - 1 - i) * 25;
+                let strNotes = notes.filter(n => n.s === i);
+                
+                if(strNotes.length === 0) {
+                    // X - Corda Abafada/Não tocada
+                    svg += `<text x="${x}" y="20" font-size="14" text-anchor="middle" font-family="sans-serif" fill="#e74c3c" font-weight="bold">X</text>`;
+                } else {
+                    strNotes.forEach(note => {
+                        if(note.f === 0) {
+                            // O - Corda Solta
+                            svg += `<circle cx="${x}" cy="15" r="6" fill="none" stroke="#27ae60" stroke-width="2" />`;
+                        } else {
+                            // Bolinha (Nota presa)
+                            let relFret = note.f - startFret + 1;
+                            if(relFret >= 1 && relFret <= numFrets) {
+                                let y = 30 + (relFret - 0.5) * 35;
+                                svg += `<circle cx="${x}" cy="${y}" r="11" fill="#27ae60" />`;
+                                let noteName = chromaticScale[note.n];
+                                svg += `<text x="${x}" y="${y+4}" font-size="10" text-anchor="middle" fill="#fff" font-weight="bold">${noteName}</text>`;
+                            }
+                        }
+                    });
+                }
+            }
+            
+            svg += `</svg>`;
+            return svg;
+        }
+
+        function analyzeChord() {
+            const displayNotes = document.getElementById('analyzerNotes');
+            const displayChord = document.getElementById('analyzerResult');
+            const diagramContainer = document.getElementById('chordDiagramContainer');
+
+            if (activeChordNotes.length === 0) {
+                displayNotes.innerText = "Notas: --";
+                displayChord.innerText = "Nenhum acorde";
+                diagramContainer.innerHTML = "";
+                return;
+            }
+
+            // Atualiza o Diagrama em paralelo
+            const currentTuningName = document.getElementById('instrumentTuning').value;
+            diagramContainer.innerHTML = drawChordDiagram(activeChordNotes, currentTuningName);
+
+            // Extrai as notas únicas ordenadas para nomeação
+            let uniqueNotes = [...new Set(activeChordNotes.map(item => item.n))].sort((a,b) => a-b);
+            let noteNames = uniqueNotes.map(n => chromaticScale[n]);
+            displayNotes.innerText = "Notas: " + noteNames.join(" - ");
+
+            // Dicionário Abrangente Ampliado (Identifica muito mais nuances)
+            const chordSignatures = {
+                // Intervalos (2 notas)
+                "0,7": "5 (Power Chord)",
+                "0,4": "Maior (Sem 5ª)",
+                "0,3": "Menor (Sem 5ª)",
+                
+                // Tríades 
+                "0,4,7": "Maior",
+                "0,3,7": "Menor (m)",
+                "0,3,6": "Diminuto (dim)",
+                "0,4,8": "Aumentado (aug)",
+                "0,2,7": "Sus2 (sus2)",
+                "0,5,7": "Sus4 (sus4)",
+                
+                // Tétrades & Adicionadas
+                "0,4,7,10": "Com 7ª (7)",
+                "0,4,7,11": "Com 7ª Maior (maj7)",
+                "0,3,7,10": "Menor com 7ª (m7)",
+                "0,3,7,11": "Menor/Maior 7ª m(maj7)",
+                "0,3,6,10": "Meio Diminuto (m7b5)",
+                "0,3,6,9": "Diminuto com 7ª (dim7)",
+                "0,4,7,9": "Sexta (6)",
+                "0,3,7,9": "Menor com Sexta (m6)",
+                "0,2,4,7": "Add9 (add9)",
+                "0,2,3,7": "Menor Add9 (m add9)",
+                "0,4,8,10": "7 Aumentada (7#5)",
+                "0,4,6,10": "7 com 5b (7b5)",
+                
+                // 5 Notas
+                "0,2,4,7,10": "Nona (9)",
+                "0,2,4,7,11": "Nona Maior (maj9)",
+                "0,2,3,7,10": "Menor com Nona (m9)"
+            };
+
+            let foundChord = "Acorde Desconhecido";
+
+            // Loop por todas as notas para testar se há matching
+            for (let rootCandidate = 0; rootCandidate < 12; rootCandidate++) {
+                if (!uniqueNotes.includes(rootCandidate)) continue; 
+
+                // Calcula as distâncias
+                let intervals = uniqueNotes.map(n => (n - rootCandidate + 12) % 12).sort((a, b) => a - b);
+                let signature = intervals.join(",");
+
+                if (chordSignatures[signature]) {
+                    foundChord = chromaticScale[rootCandidate] + " " + chordSignatures[signature];
+                    
+                    // Lógica para detectar Baixo Invertido
+                    let lowestNote = activeChordNotes.reduce((prev, curr) => {
+                        let prevPitch = prev.o * 12 + prev.n;
+                        let currPitch = curr.o * 12 + curr.n;
+                        return (currPitch < prevPitch) ? curr : prev;
+                    });
+                    
+                    if (lowestNote.n !== rootCandidate) {
+                        foundChord += ` / ${chromaticScale[lowestNote.n]} (Baixo Invertido)`;
+                    }
+                    break;
+                }
+            }
+
+            // Fallback para intervalos desconhecidos de 2 notas (Caso não seja power chord/terça)
+            if (foundChord === "Acorde Desconhecido" && uniqueNotes.length === 2) {
+                foundChord = "Intervalo Simples";
+            } else if (foundChord === "Acorde Desconhecido" && uniqueNotes.length > 2) {
+                foundChord = "Acorde Parcial / Extensão";
+            }
+
+            displayChord.innerText = foundChord;
+        }
+
+        // ==========================================
+        // 6. PIANO DIGITAL
+        // ==========================================
+        function drawPiano() {
+            const piano = document.getElementById('pianoContainer');
+            let html = '';
+            const startOctave = 3;
+            const numKeys = 24; 
+            
+            let whiteKeysHTML = '';
+            let blackKeysHTML = '';
+            let whiteIndex = 0;
+
+            for (let i = 0; i < numKeys; i++) {
+                const noteIndex = i % 12;
+                const octave = startOctave + Math.floor(i / 12);
+                const noteName = chromaticScale[noteIndex];
+                
+                if (noteName.includes('#')) {
+                    const leftPos = (whiteIndex * (100 / 14)) + '%'; 
+                    blackKeysHTML += `<div class="key-black" style="left: calc(${leftPos});" onclick="playNoteByConfig(${noteIndex}, ${octave})"></div>`;
+                } else {
+                    whiteKeysHTML += `<div class="key-white" onclick="playNoteByConfig(${noteIndex}, ${octave})">${noteName}${octave}</div>`;
+                    whiteIndex++;
+                }
+            }
+            piano.innerHTML = whiteKeysHTML + blackKeysHTML;
+        }
+
+        // ==========================================
+        // 7. DICIONÁRIO DE ACORDES
+        // ==========================================
+        function updateChordDict() {
+            const root = parseInt(document.getElementById('dictRoot').value);
+            const type = document.getElementById('dictType').value;
+            const rootName = chromaticScale[root];
+            
+            let intervals = [];
+            let suffix = type;
+            
+            if(type === 'M') { intervals = [0, 4, 7]; suffix = ''; }
+            if(type === 'm') intervals = [0, 3, 7];
+            if(type === '7') intervals = [0, 4, 7, 10];
+            if(type === 'M7') intervals = [0, 4, 7, 11];
+            if(type === 'm7') intervals = [0, 3, 7, 10];
+            if(type === 'dim') intervals = [0, 3, 6];
+            if(type === 'aug') intervals = [0, 4, 8];
+
+            let notes = intervals.map(i => chromaticScale[(root + i) % 12]);
+            
+            document.getElementById('chordDictVisual').innerText = `${rootName}${suffix}`;
+            document.getElementById('chordDictNotes').innerText = `Notas: ${notes.join(' - ')}`;
+        }
+
+        // ==========================================
+        // 8. METRÔNOMO
+        // ==========================================
+        let metroInterval;
+        let isMetroPlaying = false;
+        let currentBeat = 0;
+
+        function toggleMetronome() {
+            const btn = document.getElementById('btnMetronome');
+            if (isMetroPlaying) {
+                clearInterval(metroInterval);
+                isMetroPlaying = false;
+                btn.innerText = "Iniciar Metrônomo";
+                document.getElementById('beatIndicators').innerHTML = '';
+            } else {
+                initAudio();
+                isMetroPlaying = true;
+                currentBeat = 0;
+                btn.innerText = "Parar Metrônomo";
+                playBeat();
+            }
+        }
+
+        function playBeat() {
+            if(!isMetroPlaying) return;
+            const bpm = parseInt(document.getElementById('bpmSlider').value);
+            const beats = parseInt(document.getElementById('metroBeats').value);
+            const soundType = document.getElementById('metroSound').value;
+            const msPerBeat = 60000 / bpm;
+
+            let html = '';
+            for(let i=0; i<beats; i++) {
+                html += `<div class="beat-dot ${i === currentBeat ? (i===0 ? 'active-first' : 'active') : ''}"></div>`;
+            }
+            document.getElementById('beatIndicators').innerHTML = html;
+
+            const freq = currentBeat === 0 ? 1000 : 800;
+            if(soundType === 'click') {
+                playFrequency(freq, 'square', 0.05, 1.0);
+            } else {
+                playFrequency(currentBeat===0 ? 150 : 250, 'sine', 0.1, 1.0);
+            }
+
+            currentBeat = (currentBeat + 1) % beats;
+            metroInterval = setTimeout(playBeat, msPerBeat);
+        }
+
+        document.getElementById('bpmSlider').addEventListener('input', (e) => {
+            document.getElementById('bpmValue').innerText = e.target.value;
+        });
+
+        // ==========================================
+        // 9. AFINADOR 
+        // ==========================================
+        let tunerAudioCtx, analyser, tunerActive = false, tunerReqFrame;
+
+        async function toggleTuner() {
+            if (tunerActive) {
+                cancelAnimationFrame(tunerReqFrame);
+                if (tunerAudioCtx) tunerAudioCtx.close();
+                tunerActive = false;
+                document.getElementById('btnTuner').innerText = 'Ativar Microfone / Afinador';
+                document.getElementById('tunerHint').innerText = 'Afinador inativo.';
+                document.getElementById('tunerNote').innerText = '--';
+                document.getElementById('tunerFreq').innerText = '0.0 Hz';
+                return;
+            }
+
+            try {
+                A4_FREQ = parseFloat(document.getElementById('tunerA4').value) || 440;
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                tunerAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = tunerAudioCtx.createAnalyser();
+                analyser.fftSize = 4096; 
+                const source = tunerAudioCtx.createMediaStreamSource(stream);
+                source.connect(analyser);
+
+                tunerActive = true;
+                document.getElementById('btnTuner').innerText = 'Desligar Afinador';
+                document.getElementById('tunerHint').innerText = 'Toque uma corda. Centralize a agulha na zona verde.';
+                updateTuner();
+            } catch (err) {
+                alert("Erro ao acessar microfone. Requer permissão e contexto seguro (HTTPS).");
+            }
+        }
+
+        let smoothedPitch = 0;
+        function updateTuner() {
+            if (!tunerActive) return;
+            const buffer = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(buffer);
+            const pitch = autoCorrelate(buffer, tunerAudioCtx.sampleRate);
+
+            if (pitch !== -1 && pitch > 20 && pitch < 2000) {
+                smoothedPitch = smoothedPitch === 0 ? pitch : (smoothedPitch * 0.8 + pitch * 0.2);
+
+                let minDiff = Infinity, closestNoteIndex = 0, closestFreq = 0;
+                for (let i = 0; i < 12; i++) {
+                    for (let oct = 0; oct <= 6; oct++) {
+                        const targetFreq = getFreq(i, oct);
+                        const diff = Math.abs(smoothedPitch - targetFreq);
+                        if (diff < minDiff) {
+                            minDiff = diff; closestNoteIndex = i; closestFreq = targetFreq;
+                        }
+                    }
+                }
+
+                document.getElementById('tunerNote').innerText = chromaticScale[closestNoteIndex];
+                document.getElementById('tunerFreq').innerText = smoothedPitch.toFixed(1) + ' Hz';
+
+                const cents = 1200 * Math.log2(smoothedPitch / closestFreq);
+                let position = 50 + cents; 
+                position = Math.max(0, Math.min(100, position));
+
+                const pointer = document.getElementById('tunerPointer');
+                pointer.style.left = `${position}%`;
+                pointer.style.background = Math.abs(cents) < 5 ? '#27ae60' : '#e74c3c';
+            }
+
+            tunerReqFrame = requestAnimationFrame(updateTuner);
+        }
+
+        function autoCorrelate(buf, sampleRate) {
+            let SIZE = buf.length; let rms = 0;
+            for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+            rms = Math.sqrt(rms / SIZE);
+            if (rms < 0.01) return -1; 
+
+            let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+            for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+            for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+            buf = buf.slice(r1, r2); SIZE = buf.length;
+
+            let c = new Array(SIZE).fill(0);
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE - i; j++) c[i] += buf[j] * buf[j + i];
+            }
+            let d = 0; while (c[d] > c[d + 1]) d++;
+            let maxval = -1, maxpos = -1;
+            for (let i = d; i < SIZE; i++) {
+                if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+            }
+            let T0 = maxpos;
+            let x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
+            let a = (x1 + x3 - 2 * x2) / 2;
+            let b = (x3 - x1) / 2;
+            if (a) T0 = T0 - b / (2 * a);
+            return sampleRate / T0;
+        }
+
+        // Inicializar aplicação
+        window.onload = initUI;
+    </script>
+</body>
+</html>
